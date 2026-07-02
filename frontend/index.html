@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pull-Based Queue Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/index.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <div class="logo-pulse"></div>
+        <h1>Pull-Based Queue <span>Visualizer</span></h1>
+      </div>
+      <div class="status-panel">
+        <div class="status-badge" id="backend-status">
+          <span class="status-dot red"></span>
+          Backend: <strong id="backend-state">Connecting...</strong>
+        </div>
+        <div class="status-badge" id="worker-status">
+          <span class="status-dot red"></span>
+          Worker: <strong id="worker-state">Stopped</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Grid Dashboard -->
+    <main class="dashboard-grid">
+      
+      <!-- COLUMN 1: CONTROLS & GENERATOR -->
+      <section class="dashboard-col">
+        <!-- Producer Card: Push / Random Task Generator -->
+        <div class="card producer-card">
+          <div class="card-header">
+            <h2>Task Producer</h2>
+            <span class="badge producer-badge">PUBLISHER</span>
+          </div>
+          <div class="card-body">
+            <div class="form-group">
+              <label for="task-text">Task Name / Payload</label>
+              <input type="text" id="task-text" placeholder="e.g. Process Payment Transaction">
+            </div>
+            
+            <div class="form-row">
+              <div class="form-group">
+                <label for="task-process-time">Processing Time (ms)</label>
+                <input type="number" id="task-process-time" value="1000" min="100" max="10000" step="100">
+              </div>
+              <div class="form-group">
+                <label for="task-fail-rate">Fail Rate (0 - 1)</label>
+                <input type="number" id="task-fail-rate" value="0" min="0" max="1" step="0.1">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="task-dedup-id">Deduplication Key (Optional)</label>
+              <div class="input-action-group">
+                <input type="text" id="task-dedup-id" placeholder="e.g. unique-transaction-id-123">
+                <button type="button" id="btn-gen-dedup" class="btn-sec">Gen Key</button>
+              </div>
+            </div>
+
+            <div class="actions-stack">
+              <button type="button" id="btn-push-task" class="btn-primary">Push Task to Queue</button>
+              <div class="actions-row">
+                <button type="button" id="btn-push-random" class="btn-success">Send 1 Random Task</button>
+                <button type="button" id="btn-push-random-bulk" class="btn-info">Send 10 Tasks (Test Rate Limiting)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Worker Settings Card -->
+        <div class="card settings-card">
+          <div class="card-header">
+            <h2>Queue & Worker Settings</h2>
+            <button type="button" id="btn-toggle-worker" class="btn-toggle red">Start Worker</button>
+          </div>
+          <div class="card-body">
+            <form id="settings-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="cfg-base-delay">Base Poll Delay (ms)</label>
+                  <input type="number" id="cfg-base-delay" min="100" max="5000">
+                </div>
+                <div class="form-group">
+                  <label for="cfg-max-delay">Max Backoff Delay (ms)</label>
+                  <input type="number" id="cfg-max-delay" min="1000" max="30000">
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="cfg-visibility">Visibility Timeout (ms)</label>
+                  <input type="number" id="cfg-visibility" min="500" max="30000">
+                </div>
+                <div class="form-group">
+                  <label for="cfg-max-receive">Max Receives (DLQ Trsh)</label>
+                  <input type="number" id="cfg-max-receive" min="1" max="10">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Sliding Window Rate Limit (Redis)</label>
+                <div class="form-row inline-row">
+                  <input type="number" id="cfg-rate-count" min="1" max="100" placeholder="Count">
+                  <span>requests per</span>
+                  <input type="number" id="cfg-rate-window" min="500" max="60000" placeholder="Window (ms)">
+                  <span>ms</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-dedup-ttl">Deduplication Sliding Window (TTL s)</label>
+                <input type="number" id="cfg-dedup-ttl" min="1" max="3600">
+              </div>
+
+              <button type="submit" id="btn-save-settings" class="btn-primary">Apply Configuration</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMN 2: QUEUE MONITOR & LOGS -->
+      <section class="dashboard-col wide-col">
+        <!-- Queue Stats Summary -->
+        <div class="stats-summary-row">
+          <div class="stat-badge visible-badge">
+            <span class="stat-title">Visible Messages</span>
+            <span class="stat-value" id="stat-visible">0</span>
+            <span class="stat-desc">Ready to be pulled</span>
+          </div>
+          <div class="stat-badge invisible-badge">
+            <span class="stat-title">Invisible Messages</span>
+            <span class="stat-value" id="stat-invisible">0</span>
+            <span class="stat-desc">Processing (Inflight)</span>
+          </div>
+          <div class="stat-badge dlq-badge">
+            <span class="stat-title">DLQ Messages</span>
+            <span class="stat-value" id="stat-dlq">0</span>
+            <span class="stat-desc">Failed and quarantined</span>
+          </div>
+        </div>
+
+        <!-- Queue Inspector Card -->
+        <div class="card inspector-card">
+          <div class="card-header">
+            <h2>Queue Inspector</h2>
+            <div class="actions-row">
+              <button type="button" id="btn-purge-queue" class="btn-danger-outline">Purge Queue</button>
+              <button type="button" id="btn-purge-dlq" class="btn-danger-outline">Purge DLQ</button>
+            </div>
+          </div>
+          <div class="card-body scroll-body">
+            <div class="tabs">
+              <button type="button" id="tab-active" class="tab-btn active">Active Queue (<span id="count-active-tab">0</span>)</button>
+              <button type="button" id="tab-dlq" class="tab-btn">Dead Letter Queue (<span id="count-dlq-tab">0</span>)</button>
+            </div>
+            
+            <div class="tab-content">
+              <div id="messages-list" class="messages-list">
+                <div class="empty-state">No messages in queue. Pushes some tasks above!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- System Logs Card -->
+        <div class="card logs-card">
+          <div class="card-header">
+            <h2>Real-Time Processing Logs</h2>
+            <button type="button" id="btn-clear-logs" class="btn-sec">Clear Terminal</button>
+          </div>
+          <div class="card-body terminal-body">
+            <div id="logs-terminal" class="terminal">
+              <div class="log-line system">[SYSTEM] Welcome to the Pull-Based Queue Dashboard terminal. Logs will stream here.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
